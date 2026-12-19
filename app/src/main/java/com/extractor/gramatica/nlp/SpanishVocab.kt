@@ -312,7 +312,13 @@ object SpanishVocab {
             "informática electrónica mecánica estética ética óptica clínica técnica estadística " +
             "dinámica genética botánica semántica sintaxis fonética lingüística retórica hipótesis " +
             "frío mañana tarde veces vez corte arte artes sede sedes fuente fuentes puente puentes cumbre cumbres " +
-            "palabra palabras término frase frases oración oraciones párrafo párrafos"
+            "palabra palabras término frase frases oración oraciones párrafo párrafos " +
+            "transporte transportes aumento aumentos regreso regresos vuelo vuelos saludo saludos " +
+            "paseo paseos pesca rechazo rechazos rumbo almuerzo almuerzos anuncio anuncios arreglo " +
+            "arreglos baño baños castigo castigos consejo consejos cuidado cuidados daño daños " +
+            "disparo disparos estreno estrenos impulso inicio inicios manejo marco marcos " +
+            "nacimiento descenso ascenso reemplazo traspaso reclamo abuso reproche ataque ataques " +
+            "robo robos cobertura estudio mando recibo recibos cobre reparación"
     )
 
     /** Sustantivos demasiado genéricos para considerarse terminología. */

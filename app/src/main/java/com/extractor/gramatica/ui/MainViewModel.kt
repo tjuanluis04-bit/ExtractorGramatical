@@ -36,6 +36,8 @@ class MainViewModel : ViewModel() {
         private set
     var query by mutableStateOf("")
         private set
+    var kindFilter by mutableStateOf("")
+        private set
     var highlighted by mutableStateOf(Category.values().toSet())
         private set
 
@@ -51,6 +53,11 @@ class MainViewModel : ViewModel() {
 
     fun selectCategory(c: Category) {
         selected = c
+        kindFilter = ""
+    }
+
+    fun updateKindFilter(kind: String) {
+        kindFilter = if (kindFilter == kind) "" else kind
     }
 
     fun updateViewMode(m: ViewMode) {
@@ -75,11 +82,13 @@ class MainViewModel : ViewModel() {
         analysis = null
         loading = false
         query = ""
+        kindFilter = ""
     }
 
     fun backToInput() {
         analysis = null
         query = ""
+        kindFilter = ""
     }
 
     fun analyze() {
@@ -91,9 +100,10 @@ class MainViewModel : ViewModel() {
             val result = withContext(Dispatchers.Default) { Analyzer.analyze(text, lang) }
             analysis = result
             query = ""
+            kindFilter = ""
             viewMode = ViewMode.LIST
             // Se abre la primera categoría que tenga resultados.
-            selected = listOf(Category.NOUN, Category.VERB, Category.ADJ, Category.ADV, Category.TERM)
+            selected = listOf(Category.NOUN, Category.VERB, Category.ADJ, Category.ADV, Category.CONN, Category.TERM)
                 .firstOrNull { result.countOf(it) > 0 } ?: Category.NOUN
             loading = false
         }

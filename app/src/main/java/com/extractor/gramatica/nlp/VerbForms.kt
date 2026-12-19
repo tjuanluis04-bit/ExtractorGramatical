@@ -135,10 +135,27 @@ object VerbForms {
         for (p in extraParticiples) {
             participles.add(p)
         }
+        // Imperativos irregulares de segunda persona (y sus compuestos con tilde).
+        for ((inf, imp) in listOf(
+            "poner" to "pon", "hacer" to "haz", "decir" to "di", "salir" to "sal", "tener" to "ten",
+            "venir" to "ven"
+        )) add(imp, inf)
+        for (c in compounds) {
+            val parts = c.split('>')
+            val accented = when (parts[1]) {
+                "poner" -> "pón"
+                "tener" -> "tén"
+                "venir" -> "vén"
+                "hacer" -> "haz"
+                else -> null
+            }
+            if (accented != null && parts[0].endsWith(parts[1])) add(parts[0].removeSuffix(parts[1]) + accented, parts[0])
+        }
         // Reconocer las formas conocidas de participio en el mapa de lemas.
         for ((f, l) in lemmaOf) {
             if (f.endsWith("ado") || f.endsWith("ido") || f.endsWith("ada") || f.endsWith("ida") ||
-                f.endsWith("ados") || f.endsWith("idos") || f.endsWith("adas") || f.endsWith("idas")
+                f.endsWith("ados") || f.endsWith("idos") || f.endsWith("adas") || f.endsWith("idas") ||
+                f.endsWith("ído") || f.endsWith("ída") || f.endsWith("ídos") || f.endsWith("ídas")
             ) {
                 participles.add(f)
             }
@@ -227,6 +244,13 @@ object VerbForms {
             add(part + e, inf)
             participles.add(part + e)
         }
+        // Raíz terminada en vocal: leído, creído, oído, poseído (con tilde).
+        if (tail != "ar" && stem.isNotEmpty() && "aeo".indexOf(stem.last()) >= 0) {
+            for (e in listOf("o", "a", "os", "as")) {
+                add(stem + "íd" + e, inf)
+                participles.add(stem + "íd" + e)
+            }
+        }
 
         // Raíces terminadas en vocal (leer, creer, construir...): y en lugar de i.
         if (tail != "ar" && stem.isNotEmpty() && "aeou".indexOf(stem.last()) >= 0) {
@@ -297,6 +321,7 @@ object VerbForms {
         if (participles.contains(w)) return true
         if (w.length < 6) return false
         return w.endsWith("ado") || w.endsWith("ada") || w.endsWith("ados") || w.endsWith("adas") ||
-            w.endsWith("ido") || w.endsWith("ida") || w.endsWith("idos") || w.endsWith("idas")
+            w.endsWith("ido") || w.endsWith("ida") || w.endsWith("idos") || w.endsWith("idas") ||
+            w.endsWith("ído") || w.endsWith("ída") || w.endsWith("ídos") || w.endsWith("ídas")
     }
 }

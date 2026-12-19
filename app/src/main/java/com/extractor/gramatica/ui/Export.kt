@@ -22,8 +22,16 @@ object Export {
             val list = analysis.entries[cat].orEmpty()
             if (list.isEmpty()) continue
             sb.append(cat.plural.uppercase()).append(" (").append(list.size).append(")\n")
-            sb.append(list.joinToString(", ") { entryLine(it) })
-            sb.append("\n\n")
+            if (cat == Category.CONN) {
+                val byKind = list.groupBy { if (it.kind.isEmpty()) "Otros" else it.kind }
+                for ((kind, items) in byKind) {
+                    sb.append(kind).append(": ").append(items.joinToString(", ") { entryLine(it) }).append("\n")
+                }
+                sb.append("\n")
+            } else {
+                sb.append(list.joinToString(", ") { entryLine(it) })
+                sb.append("\n\n")
+            }
         }
         return sb.toString().trim()
     }

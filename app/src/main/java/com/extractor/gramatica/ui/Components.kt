@@ -148,6 +148,13 @@ fun EntryRow(entry: Entry, maxCount: Int, onClick: () -> Unit) {
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (entry.kind.isNotEmpty()) {
+                        Text(
+                            text = entry.kind,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = color
+                        )
+                    }
                     if (entry.forms.isNotEmpty()) {
                         Text(
                             text = "Formas: " + entry.forms.joinToString(", "),

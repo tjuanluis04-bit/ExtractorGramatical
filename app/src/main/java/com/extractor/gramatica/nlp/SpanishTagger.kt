@@ -31,7 +31,25 @@ object SpanishTagger : Tagger {
         addAll(SpanishVocab.adverbs)
     }
     private val nounFirst: HashSet<String> = SpanishVocab.nounFirst.toHashSet()
-    private val nounExc: HashSet<String> = lex.nounExceptions.toHashSet()
+    private val nounExc: HashSet<String> = HashSet<String>().apply {
+        addAll(lex.nounExceptions)
+        addAll(
+            ws(
+                "reposo esposo esposa esposos esposas oso osa osos poso cosa cosas rosa rosas fosa diosa " +
+                    "mariposa mariposas pétalo pétalos óvalo óvalos teclado teclados jurado jurados " +
+                    "contratado contratados empleado empleados enviado soldado soldados licenciado " +
+                    "abogado abogados diputado diputados senador"
+            )
+        )
+    }
+    private val hacerForms = ws("hace hacen hacía hacían hizo hizo hará harán haría harían haga hagan hiciera hubiera")
+    private val femDets = ws("la una esta esa aquella")
+    private val pluralDets = ws("los las unos unas estos estas esos esas aquellos aquellas mis tus sus nuestros nuestras")
+    private val femO = ws("mano manos foto fotos moto motos radio radios polio libido dinamo")
+    private val breakWords = ws("que quien quienes cual cuales cuyo cuya donde cuando porque aunque pero sino mientras si como pues y e o u ni")
+    private val imperativeStems = ws("di haz pon sal ten ven da")
+    private val cliticPairs = listOf("me", "te", "se", "nos", "os", "le", "les")
+    private val cliticObj = listOf("lo", "la", "los", "las")
 
     private const val numberWords =
         "uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince " +
@@ -118,10 +136,38 @@ object SpanishTagger : Tagger {
         return digits > 0 && digits * 2 >= w.length
     }
 
+    private fun stripAccent(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (c in s) {
+            sb.append(
+                when (c) {
+                    'á' -> 'a'
+                    'é' -> 'e'
+                    'í' -> 'i'
+                    'ó' -> 'o'
+                    'ú' -> 'u'
+                    else -> c
+                }
+            )
+        }
+        return sb.toString()
+    }
+
+    private fun hasAccent(s: String): Boolean = s.any { it in "áéíóú" }
+
     private fun adjCandidates(w: String): List<String> {
-        val out = ArrayList<String>(5)
+        val out = ArrayList<String>(6)
         out.add(w)
-        if (w.endsWith("es") && w.length > 4) out.add(w.dropLast(2))
+        if (w.endsWith("es") && w.length > 4) {
+            out.add(w.dropLast(2))
+            // jóvenes → joven; comunes → común
+            if (hasAccent(w)) out.add(stripAccent(w.dropLast(2)))
+            if (w.dropLast(2).endsWith("n")) {
+                val st = w.dropLast(2)
+                val i = st.indexOfLast { it in "aeiou" }
+                if (i >= 0) out.add(st.substring(0, i) + "áéíóú"["aeiou".indexOf(st[i])] + st.substring(i + 1))
+            }
+        }
         var b = w
         if (b.endsWith("s") && b.length > 3) {
             b = b.dropLast(1)
@@ -146,7 +192,7 @@ object SpanishTagger : Tagger {
 
     private fun adjSuffixStrong(w: String): Boolean {
         if (w.length < 5) return false
-        if (endsWithAny(w, "oso", "osa", "osos", "osas", "ísimo", "ísima", "ísimos", "ísimas")) return true
+        if (endsWithAny(w, "oso", "osa", "osos", "osas", "ísimo", "ísima", "ísimos", "ísimas") && !isNounExc(w)) return true
         if (endsWithAny(w, "able", "ible", "ables", "ibles") && !isNounExc(w)) return true
         return false
     }
@@ -196,7 +242,7 @@ object SpanishTagger : Tagger {
     }
 
     private fun shapeInfinitive(w: String): Boolean {
-        if (w.length < 6) return false
+        if (w.length < 5 || (w.length == 5 && !endsWithAny(w, "ir", "ír"))) return false
         if (!endsWithAny(w, "ar", "er", "ir", "ír")) return false
         if (nounExc.contains(w) || lex.adjectiveAr.contains(w)) return false
         return true
@@ -250,6 +296,41 @@ object SpanishTagger : Tagger {
                 val r = w.dropLast(c.length)
                 if (!endsWithAny(r, "ar", "er", "ir", "ír")) continue
                 if (VerbForms.infinitives.contains(r)) return r
+            }
+        }
+        return null
+    }
+
+    /**
+     * Imperativo / infinitivo / gerundio con pronombres enclíticos: "ábrelo", "hornéala",
+     * "independizarse", "dímelo". Devuelve el infinitivo o null.
+     */
+    private fun cliticVerb(w: String): String? {
+        if (w.length < 5 || nounExc.contains(w)) return null
+        val suffixes = ArrayList<String>(40)
+        for (a in cliticPairs) for (b in cliticObj) suffixes.add(a + b)
+        suffixes.addAll(listOf("me", "te", "se", "nos", "os", "lo", "la", "los", "las", "le", "les"))
+        for (s in suffixes) {
+            if (w.length <= s.length + 2 || !w.endsWith(s)) continue
+            val stem = w.dropLast(s.length)
+            val plain = stripAccent(stem)
+            val acc = hasAccent(stem)
+            val strongClitic = s == "se" || s == "me" || s == "te" || s == "lo" || s == "la" || s == "le" ||
+                s.endsWith("lo") || s.endsWith("la") || s.endsWith("los") || s.endsWith("las")
+            // infinitivo + clítico
+            if (!acc && plain.length >= 3 && endsWithAny(plain, "ar", "er", "ir")) {
+                if (VerbForms.infinitives.contains(plain)) return plain
+                if (plain.length >= 6 && s == "se") return plain
+            }
+            // gerundio + clítico (con tilde)
+            if (acc && endsWithAny(plain, "ando", "iendo", "yendo")) return VerbForms.lemmaOf[plain] ?: plain
+            // imperativo + clítico
+            if (plain.endsWith("a") || plain.endsWith("e")) {
+                val known = VerbForms.lemmaOf[plain]
+                if (imperativeStems.contains(plain) && known != null) return known
+                if (acc && (known != null || (strongClitic && plain.length >= 4))) {
+                    return known ?: (plain + "r")
+                }
             }
         }
         return null
@@ -349,7 +430,7 @@ object SpanishTagger : Tagger {
             t.lemma = guessInfinitive(w)
             known = true
         } else {
-            val clit = cliticInfinitive(w)
+            val clit = cliticInfinitive(w) ?: cliticVerb(w)
             if (clit != null) {
                 sc[V] = 3.3
                 t.lemma = clit
@@ -393,6 +474,32 @@ object SpanishTagger : Tagger {
         return false
     }
 
+    private fun isFiniteVerbToken(t: Token): Boolean {
+        val w = t.lower
+        if (VerbForms.infinitives.contains(w) || w.endsWith("ando") || w.endsWith("iendo") || w.endsWith("yendo")) return false
+        if (VerbForms.isParticiple(w) || shapeInfinitive(w) || cliticInfinitive(w) != null) return false
+        return true
+    }
+
+    /** ¿Hay otro verbo conjugado en la oración (o en la cláusula, si clause = true)? */
+    private fun finiteIn(tokens: List<Token>, cls: IntArray, k: Int, clause: Boolean): Boolean {
+        var j = k
+        while (j > 0 && !tokens[j].sentenceStart && k - j < 25) {
+            if (clause && tokens[j].gap.any { it == ',' || it == ';' || it == ':' }) break
+            j--
+            if (clause && breakWords.contains(tokens[j].lower)) break
+            if (cls[j] == V && isFiniteVerbToken(tokens[j])) return true
+        }
+        j = k + 1
+        while (j < tokens.size && !tokens[j].sentenceStart && j - k < 25) {
+            if (clause && (tokens[j].gap.any { it == ',' || it == ';' || it == ':' } ||
+                    breakWords.contains(tokens[j].lower))) break
+            if (cls[j] == V && isFiniteVerbToken(tokens[j])) return true
+            j++
+        }
+        return false
+    }
+
     private fun applyContext(tokens: List<Token>, i: Int, sc: DoubleArray, cls: IntArray) {
         val t = tokens[i]
         val w = t.lower
@@ -423,16 +530,45 @@ object SpanishTagger : Tagger {
         val endsAdjMorph = endsWithAny(w, "o", "a", "os", "as", "e", "es", "al", "ales", "ar", "ares", "or", "ores")
 
         // Sin ningún otro verbo en la oración, una forma verbal ambigua funciona como verbo.
-        if (VerbForms.lemmaOf.containsKey(w) && !VerbForms.isParticiple(w) && sc[V] >= 1.0 &&
+        if (VerbForms.lemmaOf.containsKey(w) && !VerbForms.isParticiple(w) && !isInfinitive && !isGerund &&
+            sc[V] >= 1.0 &&
             !(next != null && (next.lower == "de" || next.lower == "del")) &&
-            !(prev != null && (strongDet.contains(pw) || prepSet.contains(pw))) &&
-            !verbElsewhere(tokens, cls, i)) {
-            sc[V] += 2.0
+            !(prev != null && (strongDet.contains(pw) || prepSet.contains(pw)))) {
+            val clauseInitial = prev == null || breakWords.contains(pw)
+            val nextOk = next != null && !breakWords.contains(next.lower) &&
+                (nextCls == R || nextCls == NUM || nextCls == N || strongDet.contains(next.lower) ||
+                    (clauseInitial && nextCls == F))
+            val clauseBoost = (clauseInitial || prevCls == N || prevCls == R) && nextOk
+            if (!finiteIn(tokens, cls, i, false)) {
+                if (clauseBoost) {
+                    sc[V] += 3.0
+                    sc[A] -= 1.0
+                } else {
+                    sc[V] += 2.0
+                }
+            } else if (clauseBoost && !finiteIn(tokens, cls, i, true)) {
+                // "La batería dura casi dos días": la cláusula necesita un verbo conjugado.
+                sc[V] += 3.0
+                sc[A] -= 1.0
+            }
+        }
+
+        // "hace falta": "falta" es el sustantivo.
+        if (w == "falta" && prev != null && hacerForms.contains(pw)) {
+            sc[N] += 2.0
+            sc[V] -= 0.5
+        }
+        // "más transporte", "menos trabajo": tras más/menos, una forma ambigua es el sustantivo.
+        if ((pw == "más" || pw == "menos") && knownVerb && !isPart && !isInfinitive && !isGerund &&
+            !(prev2 != null && (prev2.lower == "cuanto" || prev2.lower == "mientras")) &&
+            !VerbForms.secondSg.contains(w)) {
+            sc[N] += 2.2
         }
 
         // Cuantificadores que pueden ser adverbios ("trabaja mucho", "demasiado grande").
         if (quantAdv.contains(w)) {
             when {
+                (pw == "un" || pw == "unos") && next != null && next.lower == "de" -> sc[F] += 3.0
                 prevCls == V -> sc[R] += 2.5
                 nextCls == A || nextCls == R || nextCls == V -> sc[R] += 2.5
                 prev != null && strongDet.contains(pw) -> sc[N] += 2.0
@@ -446,8 +582,16 @@ object SpanishTagger : Tagger {
             val afterQuant = quant.contains(pw)
             val afterPrep = prepSet.contains(pw)
 
+            // "Las busqué", "los vi", "la encuentro": el artículo es en realidad un pronombre.
+            val clitMismatch = afterStrongDet && knownVerb && !isPart && !isGerund && !isInfinitive &&
+                ((pluralDets.contains(pw) && !w.endsWith("s")) ||
+                    (femDets.contains(pw) && VerbForms.firstPerson.contains(w) && w.endsWith("o") && !femO.contains(w)))
+
             // Tras un determinante: no hay verbo conjugado.
-            if (afterStrongDet) {
+            if (clitMismatch) {
+                sc[V] += 3.8
+                sc[N] -= 0.8
+            } else if (afterStrongDet) {
                 if (!isPart && !isGerund) sc[V] -= 3.0 else sc[V] -= 1.0
                 sc[R] -= 2.0
                 sc[N] += 0.8
@@ -569,7 +713,12 @@ object SpanishTagger : Tagger {
                 when (c2) {
                     A -> if (knownAdj || isPart) sc[A] += 1.4 else if (adjSuffixWeak(w)) sc[A] += 0.3
                     V -> if (knownVerb) sc[V] += 1.2
-                    N -> if (!knownAdj && !isPart) sc[N] += 0.8
+                    N -> if (!knownAdj && !isPart) {
+                        // "escucha música y habla con nativos": verbo coordinado, no sustantivo.
+                        val verbCoord = knownVerb && !nounFirst.contains(w) && i >= 3 && cls[i - 3] == V &&
+                            next != null && prepSet.contains(next.lower) && next.lower != "de" && next.lower != "del"
+                        if (verbCoord) sc[V] += 1.6 else sc[N] += 0.8
+                    }
                     R -> if (sc[R] > 1.0) sc[R] += 1.0
                 }
             } else if (prev != null && prev2 != null && t.gap.contains(',') && prevCls in 0..3 && !afterPrep) {

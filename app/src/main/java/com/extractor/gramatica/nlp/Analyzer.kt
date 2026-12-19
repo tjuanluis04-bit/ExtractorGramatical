@@ -3,10 +3,19 @@ package com.extractor.gramatica.nlp
 /** Punto de entrada del análisis: tokeniza, detecta idioma, etiqueta y agrupa los resultados. */
 object Analyzer {
 
-    private val wordRegex = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}'’\\-]*")
+    // Números con separadores ("1.1", "5,000") en un solo token; palabras con guion y apóstrofo.
+    private val wordRegex = Regex("\\p{N}+(?:[.,]\\p{N}+)+|[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}'’\\-]*")
+
+    private val contractionS = setOf(
+        "it's", "he's", "she's", "that's", "what's", "there's", "here's", "who's", "let's", "how's",
+        "where's", "when's", "why's"
+    )
+
+    private val LIST_CATEGORIES = listOf(Category.NOUN, Category.ADJ, Category.VERB, Category.ADV, Category.CONN)
 
     private class Agg(var display: String, val category: Category) {
         var count: Int = 0
+        var kind: String = ""
         val forms: LinkedHashMap<String, Int> = LinkedHashMap()
     }
 
@@ -16,16 +25,25 @@ object Analyzer {
         val tagger: Tagger = if (lang == Lang.EN) EnglishTagger else SpanishTagger
         tagger.tag(tokens)
         markLocutions(tokens)
+        val matches = Connectors.find(tokens, lang)
+        val covered = BooleanArray(tokens.size)
+        for (m in matches) {
+            for (k in m.first..m.last) {
+                covered[k] = true
+                tokens[k].pos = if (m.category == Category.CONN) Pos.CONN else Pos.FUNC
+            }
+        }
 
         val groups = HashMap<Category, LinkedHashMap<String, Agg>>()
-        for (c in listOf(Category.NOUN, Category.ADJ, Category.VERB, Category.ADV)) {
+        for (c in LIST_CATEGORIES) {
             groups[c] = LinkedHashMap()
         }
         val spans = ArrayList<Span>()
         val distinct = HashSet<String>()
 
-        for (t in tokens) {
+        for ((idx, t) in tokens.withIndex()) {
             distinct.add(t.lower)
+            if (covered[idx]) continue
             val cat = when (t.pos) {
                 Pos.NOUN -> Category.NOUN
                 Pos.ADJ -> Category.ADJ
@@ -44,8 +62,18 @@ object Analyzer {
             agg.forms[t.lower] = (agg.forms[t.lower] ?: 0) + 1
         }
 
+        // Conectores y locuciones adverbiales (varias palabras)
+        for (m in matches) {
+            spans.add(Span(tokens[m.first].start, tokens[m.last].end, m.category))
+            val agg = groups.getValue(m.category).getOrPut(m.canon + "|" + m.kind) { Agg(m.canon, m.category) }
+            agg.kind = m.kind
+            agg.count += 1
+            val surface = (m.first..m.last).joinToString(" ") { tokens[it].lower }
+            agg.forms[surface] = (agg.forms[surface] ?: 0) + 1
+        }
+
         val entries = LinkedHashMap<Category, List<Entry>>()
-        for (cat in listOf(Category.NOUN, Category.ADJ, Category.VERB, Category.ADV)) {
+        for (cat in LIST_CATEGORIES) {
             val map = groups.getValue(cat)
             if (cat == Category.NOUN || cat == Category.ADJ || (cat == Category.VERB && lang == Lang.EN)) {
                 mergeInflections(map, lang)
@@ -53,7 +81,7 @@ object Analyzer {
             entries[cat] = map.values
                 .map { a ->
                     val formList = a.forms.keys.filter { it != a.display.lowercase() }
-                    Entry(a.display, cat, a.count, formList)
+                    Entry(a.display, cat, a.count, formList, 0.0, a.kind)
                 }
                 .sortedWith(compareByDescending<Entry> { it.count }.thenBy { it.lemma.lowercase() })
         }
@@ -69,14 +97,8 @@ object Analyzer {
     // ------------------------------------------------------------------ locuciones fijas
 
     private val locutions: List<List<String>> = listOf(
-        "a partir de", "en cambio", "sin embargo", "por ejemplo", "es decir", "a través de", "por lo tanto",
-        "con respecto a", "en función de", "debido a", "gracias a", "a pesar de", "de acuerdo con",
-        "con base en", "por lo general", "en general", "en particular", "sobre todo", "a veces", "por tanto",
-        "en cuanto a", "así como", "tal vez", "por supuesto", "de hecho", "en efecto", "al menos",
-        "por lo menos", "a menudo", "de nuevo", "por fin", "de repente", "a lo largo de", "por medio de",
-        "en lugar de", "en vez de", "por favor", "a causa de", "en torno a", "con el fin de", "por eso",
-        "for example", "such as", "in order to", "as well as", "in addition", "in particular", "as a result",
-        "due to", "according to", "in fact", "of course", "at least", "for instance", "in general"
+        "a partir de", "a través de", "en función de", "de acuerdo con", "con base en", "a lo largo de",
+        "por medio de", "en torno a", "por favor", "according to"
     ).map { it.split(' ') }
 
     private fun markLocutions(tokens: List<Token>) {
@@ -124,7 +146,12 @@ object Analyzer {
             ) {
                 sentenceStart = true
             }
-            val raw = m.value.trim('-', '\'', '’')
+            var raw = m.value.trim('-', '\'', '’')
+            // posesivo inglés: "company's" -> "company"
+            if (raw.length > 3) {
+                val low = raw.lowercase().replace('’', '\'')
+                if (low.endsWith("'s") && !contractionS.contains(low)) raw = raw.dropLast(2)
+            }
             if (raw.isEmpty()) {
                 prevEnd = m.range.last + 1
                 continue

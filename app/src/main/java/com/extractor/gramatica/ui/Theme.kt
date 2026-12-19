@@ -75,6 +75,7 @@ fun categoryColor(category: Category, dark: Boolean): Color = if (dark) {
         Category.ADJ -> Color(0xFF4FD6AE)
         Category.VERB -> Color(0xFFFF9A7A)
         Category.ADV -> Color(0xFFF5C95A)
+        Category.CONN -> Color(0xFFFF8FB8)
         Category.TERM -> Color(0xFFBE9CFF)
     }
 } else {
@@ -83,6 +84,7 @@ fun categoryColor(category: Category, dark: Boolean): Color = if (dark) {
         Category.ADJ -> Color(0xFF14A37F)
         Category.VERB -> Color(0xFFE8603C)
         Category.ADV -> Color(0xFFD99A0B)
+        Category.CONN -> Color(0xFFD6336C)
         Category.TERM -> Color(0xFF8E5CF0)
     }
 }

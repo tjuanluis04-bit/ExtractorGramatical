@@ -68,8 +68,11 @@ fun ResultScreen(vm: MainViewModel, analysis: Analysis) {
     val context = LocalContext.current
     val dark = LocalDarkTheme.current
 
-    val visible: List<Entry> = remember(analysis, vm.selected, vm.query, vm.sortMode) {
+    val visible: List<Entry> = remember(analysis, vm.selected, vm.query, vm.sortMode, vm.kindFilter) {
         var list = analysis.entries[vm.selected].orEmpty()
+        if (vm.selected == Category.CONN && vm.kindFilter.isNotEmpty()) {
+            list = list.filter { it.kind == vm.kindFilter }
+        }
         val q = vm.query.trim().lowercase()
         if (q.isNotEmpty()) list = list.filter { it.lemma.lowercase().contains(q) }
         if (vm.sortMode == SortMode.ALPHABETIC) list = list.sortedBy { it.lemma.lowercase() }
@@ -199,11 +202,34 @@ private fun ListPane(vm: MainViewModel, visible: List<Entry>, maxCount: Int, ana
         }
         Spacer(Modifier.height(8.dp))
 
+        if (vm.selected == Category.CONN) {
+            val kinds = remember(analysis) {
+                analysis.entries[Category.CONN].orEmpty().map { it.kind }.filter { it.isNotEmpty() }.distinct()
+            }
+            if (kinds.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(kinds) { k ->
+                        FilterChip(
+                            selected = vm.kindFilter == k,
+                            onClick = { vm.updateKindFilter(k) },
+                            label = { Text(k) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+
         if (visible.isEmpty()) {
             EmptyState(
                 title = "Sin resultados",
                 subtitle = if (vm.query.isNotBlank()) "Ninguna coincidencia para “${vm.query}”."
-                else "No se encontró ${vm.selected.plural.lowercase()} en este texto."
+                else if (vm.selected == Category.TERM) "No se encontró terminología en este texto."
+                else "No se encontraron ${vm.selected.plural.lowercase()} en este texto."
             )
         } else {
             LazyColumn(
@@ -211,7 +237,7 @@ private fun ListPane(vm: MainViewModel, visible: List<Entry>, maxCount: Int, ana
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(visible, key = { it.category.name + it.lemma }) { e ->
+                items(visible, key = { it.category.name + "|" + it.kind + "|" + it.lemma }) { e ->
                     EntryRow(e, maxCount) { copy(context, e.lemma, e.lemma) }
                 }
             }

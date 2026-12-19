@@ -52,7 +52,9 @@ private const val SAMPLE_TEXT =
         "aprenden con algoritmos adaptativos que analizan su rendimiento y ofrecen ejercicios " +
         "personalizados. Los profesores utilizan plataformas digitales para evaluar el progreso " +
         "de cada alumno, y el aprendizaje automático permite detectar dificultades muy temprano. " +
-        "Sin embargo, la privacidad de los datos sigue siendo un desafío importante."
+        "Sin embargo, la privacidad de los datos sigue siendo un desafío importante, porque los " +
+        "sistemas recopilan mucha información personal. Por lo tanto, las escuelas deben proteger " +
+        "a los alumnos; además, es necesario explicar con claridad cómo se usan los datos."
 
 @Composable
 fun InputScreen(vm: MainViewModel) {
@@ -80,7 +82,7 @@ fun InputScreen(vm: MainViewModel) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Pega un texto y obtén sus sustantivos, adjetivos, verbos, adverbios y terminología.",
+                text = "Pega un texto y obtén sus sustantivos, adjetivos, verbos, adverbios, conectores y terminología.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

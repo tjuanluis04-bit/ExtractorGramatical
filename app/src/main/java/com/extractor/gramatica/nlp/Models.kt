@@ -6,6 +6,7 @@ enum class Category(val plural: String, val singular: String) {
     ADJ("Adjetivos", "Adjetivo"),
     VERB("Verbos", "Verbo"),
     ADV("Adverbios", "Adverbio"),
+    CONN("Conectores", "Conector"),
     TERM("Terminología", "Término")
 }
 
@@ -16,7 +17,7 @@ enum class Lang(val label: String) {
 }
 
 /** Clase gramatical interna que asigna el etiquetador a cada palabra. */
-enum class Pos { NOUN, ADJ, VERB, ADV, FUNC, NUM, OTHER }
+enum class Pos { NOUN, ADJ, VERB, ADV, CONN, FUNC, NUM, OTHER }
 
 class Token(
     val text: String,
@@ -49,7 +50,9 @@ data class Entry(
     val category: Category,
     val count: Int,
     val forms: List<String>,
-    val score: Double = 0.0
+    val score: Double = 0.0,
+    /** Tipo de conector (Adición, Contraste, Causa...); vacío en las demás categorías. */
+    val kind: String = ""
 )
 
 /** Fragmento del texto original que pertenece a una categoría (para resaltar). */

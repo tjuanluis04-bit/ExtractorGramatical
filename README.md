@@ -1,6 +1,6 @@
 # Extractor Gramatical
 
-App Android (Kotlin + Jetpack Compose) que extrae sustantivos, adjetivos, verbos, adverbios y terminología de un texto pegado. Funciona 100 % sin conexión (español e inglés).
+App Android (Kotlin + Jetpack Compose) que extrae sustantivos, adjetivos, verbos, adverbios, conectores (con su tipo: adición, contraste, causa, consecuencia…) y terminología de un texto pegado. Funciona 100 % sin conexión (español e inglés).
 
 ## Compilar con GitHub Actions
 1. Sube esta carpeta a un repositorio de GitHub (rama `main`).
